@@ -5,6 +5,7 @@
 local mcp = require("rocksmcp")
 local json = require("dkjson")
 local config = require("playconsolemcp.config")
+local client = require("playconsolemcp.client")
 local util = require("playconsolemcp.util")
 
 local S = mcp.schema
@@ -29,6 +30,7 @@ function M.env(args)
   end
   local profile = config.resolve(name)
   local env = { profile = profile }
+  function env.session(dry_run) return client.session(profile, dry_run == true) end
   function env.package()
     local p = args.package
     if not util.present(p) then p = profile.package end
