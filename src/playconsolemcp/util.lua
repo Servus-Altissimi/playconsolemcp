@@ -68,7 +68,7 @@ function M.objects(args, key)
   return v
 end
 
-function M.object(args, key, required)
+function M.record(args, key, required)
   local v = args[key]
   if not M.present(v) then
     if required then M.fail(key .. " is required (an object)") end
