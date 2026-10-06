@@ -6,6 +6,7 @@ local M = { VERSION = config.VERSION }
 M.MODULES = {
   "playconsolemcp.tools.account",
   "playconsolemcp.tools.store",
+  "playconsolemcp.tools.releases",
 }
 
 function M.server()

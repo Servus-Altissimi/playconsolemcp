@@ -28,6 +28,7 @@ build = {
     ["playconsolemcp.tool"] = "src/playconsolemcp/tool.lua",
     ["playconsolemcp.util"] = "src/playconsolemcp/util.lua",
     ["playconsolemcp.tools.account"] = "src/playconsolemcp/tools/account.lua",
+    ["playconsolemcp.tools.releases"] = "src/playconsolemcp/tools/releases.lua",
     ["playconsolemcp.tools.store"] = "src/playconsolemcp/tools/store.lua",
   },
   install = { bin = { playconsolemcp = "bin/playconsolemcp" } },
