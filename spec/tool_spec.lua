@@ -20,6 +20,15 @@ describe("tool wrapper", function()
     assert.equal("profile must be a plain name such as main", e2)
   end)
 
+  it("refuses a flag that is not a boolean instead of ignoring it", function()
+    local calls = H.fake_http({})
+    local _, e1 = call("listings", { action = "update", listings = { { locale = "en-US", title = "x" } }, dry_run = "true" })
+    assert.equal("dry_run must be true or false", e1)
+    local _, e2 = call("orders", { action = "refund", order_id = "GPA.1", confirm = true, revoke = "true" })
+    assert.equal("revoke must be true or false", e2)
+    assert.equal(0, #calls)
+  end)
+
   it("marks reads read-only and anything that can publish or delete destructive", function()
     local srv = require("playconsolemcp").server()
     local reads = { profiles = true, status = true, apps = true, vitals = true }

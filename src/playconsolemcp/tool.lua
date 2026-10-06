@@ -93,6 +93,10 @@ function M.define(srv, def)
     },
     handler = function(args)
       if type(args) ~= "table" then util.fail("arguments must be an object") end
+      -- a dry_run of "true" must never pass for a real run
+      for name, schema in pairs(props) do
+        if schema.type == "boolean" then util.bool(args, name) end
+      end
       local res = run(args, M.env(args))
       if res == nil then res = util.object({ ok = true }) end
       local text = json.encode(res)
