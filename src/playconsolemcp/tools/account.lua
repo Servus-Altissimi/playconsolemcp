@@ -1,6 +1,5 @@
--- Profiles, status, apps, users and grants.
+-- Profiles, setup status and the apps the account can see.
 local auth = require("playconsolemcp.auth")
-local client = require("playconsolemcp.client")
 local config = require("playconsolemcp.config")
 local edits = require("playconsolemcp.edits")
 local tool = require("playconsolemcp.tool")
