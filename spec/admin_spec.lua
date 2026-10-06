@@ -18,6 +18,7 @@ describe("users", function()
     assert.equal(2, out.count)
     assert.same({ { package = "com.example.app", permissions = { "CAN_REPLY_TO_REVIEWS" } } }, out.users[1].grants)
     assert.equal("GET developers/42/users", where(calls[1]))
+    assert.truthy(calls[1].url:find("pageSize=-1", 1, true))
   end)
 
   it("needs a developer id", function()

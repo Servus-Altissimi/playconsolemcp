@@ -43,7 +43,8 @@ local USER_ACTIONS = {
     local s = env.session()
     local out, token = util.array(), nil
     repeat
-      local page = s:send{ path = users_path(env), query = { pageSize = 100, pageToken = token } } or {}
+      -- Play rejects any page size but -1 (all users) on this endpoint
+      local page = s:send{ path = users_path(env), query = { pageSize = -1, pageToken = token } } or {}
       for _, u in ipairs(page.users or {}) do
         if #out < M.MAX_USERS then out[#out + 1] = user_shape(u) end
       end
