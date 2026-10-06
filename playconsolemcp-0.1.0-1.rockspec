@@ -29,6 +29,7 @@ build = {
     ["playconsolemcp.util"] = "src/playconsolemcp/util.lua",
     ["playconsolemcp.tools.account"] = "src/playconsolemcp/tools/account.lua",
     ["playconsolemcp.tools.feedback"] = "src/playconsolemcp/tools/feedback.lua",
+    ["playconsolemcp.tools.money"] = "src/playconsolemcp/tools/money.lua",
     ["playconsolemcp.tools.releases"] = "src/playconsolemcp/tools/releases.lua",
     ["playconsolemcp.tools.store"] = "src/playconsolemcp/tools/store.lua",
   },

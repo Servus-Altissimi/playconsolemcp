@@ -8,6 +8,7 @@ M.MODULES = {
   "playconsolemcp.tools.store",
   "playconsolemcp.tools.releases",
   "playconsolemcp.tools.feedback",
+  "playconsolemcp.tools.money",
 }
 
 function M.server()
