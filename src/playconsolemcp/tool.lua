@@ -11,6 +11,9 @@ local util = require("playconsolemcp.util")
 local S = mcp.schema
 local M = {}
 
+-- largest result text handed to the client; above it the call fails and says how to narrow it
+M.MAX_RESULT = 256 * 1024
+
 M.PROFILE = S.str("Profile from the playconsolemcp config (profiles lists them); default $PLAYCONSOLE_PROFILE, " ..
   "else the config's default_profile")
 M.PACKAGE = S.str("App package name, e.g. com.example.app; default: the profile's package")
@@ -92,8 +95,13 @@ function M.define(srv, def)
       if type(args) ~= "table" then util.fail("arguments must be an object") end
       local res = run(args, M.env(args))
       if res == nil then res = util.object({ ok = true }) end
+      local text = json.encode(res)
+      if #text > M.MAX_RESULT then
+        util.fail(("Result is %d bytes, over the %d byte cap; narrow it (limit, regions, locales, ids)")
+          :format(#text, M.MAX_RESULT))
+      end
       -- always our own content block, so a result field named `content` is data
-      return { content = util.array({ { type = "text", text = json.encode(res) } }) }
+      return { content = util.array({ { type = "text", text = text } }) }
     end,
   }
 end

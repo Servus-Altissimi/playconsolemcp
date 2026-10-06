@@ -352,6 +352,7 @@ function M.register(srv)
   tool.define(srv, {
     name = "reviews",
     title = "Reviews",
+    destructive = true,
     description = "User reviews. list: newest first, only reviews with text from the last week (Play's " ..
       "limit); filter by stars or unanswered_only; limit default 50, max 100; text cut to 500 chars. get: " ..
       "full text for review_ids[]. reply: bulk-first, every reply in one replies[] array (<= 350 characters " ..

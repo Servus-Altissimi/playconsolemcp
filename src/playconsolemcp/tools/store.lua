@@ -468,6 +468,7 @@ function M.register(srv)
   tool.define(srv, {
     name = "edits",
     title = "Edit sessions",
+    destructive = true,
     description = "Manage Play edit sessions. create opens one (valid about an hour), get shows it, validate " ..
       "checks it, commit publishes its staged changes, delete discards them, diff compares the edit's " ..
       "details, listings and tracks against the live app. Other tools take edit_id to stage changes here.",

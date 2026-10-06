@@ -370,6 +370,7 @@ function M.register(srv)
   tool.define(srv, {
     name = "bundles",
     title = "App bundles",
+    destructive = true,
     description = "Android App Bundles. list: newest first (limit default 20, max 100). find: one version " ..
       "code. upload: path to an .aab; with track (and optional release{status, user_fraction, " ..
       "release_notes, name}) it also puts the new version code on that track, all in one edit and one " ..
@@ -402,6 +403,7 @@ function M.register(srv)
   tool.define(srv, {
     name = "apks",
     title = "APKs",
+    destructive = true,
     description = "Legacy APK uploads. list: newest first (limit default 20, max 100). upload: path to an " ..
       ".apk, optionally released on track like bundles upload. Production needs confirm=true.",
     action_order = { "list", "upload" },
