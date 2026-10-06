@@ -25,21 +25,23 @@ function M.commit(s, pkg, id, not_for_review)
     query = not_for_review and { changesNotSentForReview = "true" } or nil }
 end
 
--- opts: { edit_id?, write?, not_for_review? }. fn(edit_id) does the work.
--- Returns fn's result and { edit_id, committed }.
+-- opts: { edit_id?, write?, not_for_review? }. fn(edit_id) does the work and
+-- may return false as a second value to say it changed nothing, in which case
+-- the edit is discarded rather than committed. Returns fn's result and
+-- { edit_id, committed }.
 function M.run(s, pkg, opts, fn)
   if opts.edit_id then
     return fn(opts.edit_id), { edit_id = opts.edit_id, committed = false }
   end
   local id = M.open(s, pkg)
   s.aliases[id] = "{edit_id}"
-  local ok, res = pcall(fn, id)
+  local ok, res, changed = pcall(fn, id)
   if not ok then
     M.discard(s, pkg, id)
     if opts.write then util.fail(tostring(res) .. " (edit discarded, nothing committed)") end
     util.fail(tostring(res))
   end
-  if not opts.write then
+  if not opts.write or changed == false then
     M.discard(s, pkg, id)
     return res, { committed = false }
   end
@@ -54,6 +56,25 @@ function M.run(s, pkg, opts, fn)
     util.fail("Commit failed, nothing changed: " .. tostring(cerr))
   end
   return res, { edit_id = id, committed = true }
+end
+
+-- The common shape of a tool call over an edit: resolves the package, the
+-- session and the edit options from args, runs fn(s, pkg, base_path), and
+-- puts the edit outcome (or the dry-run plan) on a table result.
+function M.call(args, env, write, fn)
+  local s = env.session(write and args.dry_run == true)
+  local pkg = env.package()
+  local res, meta = M.run(s, pkg, {
+    edit_id = util.str(args, "edit_id"),
+    write = write,
+    not_for_review = args.changes_not_sent_for_review == true,
+  }, function(id) return fn(s, pkg, M.base(pkg, id)) end)
+  if type(res) ~= "table" then return res end
+  if write then
+    if s.dry_run then return s:plan(res) end
+    res.edit = meta
+  end
+  return res
 end
 
 return M
