@@ -5,7 +5,7 @@ describe("config", function()
   local saved
   before_each(function() saved = { config.path, config.getenv } end)
   after_each(function()
-    os.remove(config.path())
+    H.drop_configs()
     config.path, config.getenv = table.unpack(saved)
   end)
 
@@ -71,7 +71,7 @@ describe("profiles tool", function()
     H.init(e)
   end)
   after_each(function()
-    os.remove(config.path())
+    H.drop_configs()
     config.path, config.getenv = table.unpack(saved)
   end)
 

@@ -46,12 +46,20 @@ function H.use_env(vars)
   config.getenv = function(name) return vars[name] end
 end
 
--- write `data` as the config file and point config at it
+-- write `data` as the config file (nil: no file) and point config at it
+local made = {}
 function H.use_config(data)
   local path = H.tmpfile(data and json.encode(data) or nil)
+  made[#made + 1] = path
   if data == nil then os.remove(path) end
   config.path = function() return path end
   return path
+end
+
+-- remove only the temp configs use_config made, never config.path()
+function H.drop_configs()
+  for _, p in ipairs(made) do os.remove(p) end
+  made = {}
 end
 
 -- Replace http.request with a scripted fake. `script` is a list of responses
@@ -108,7 +116,7 @@ function H.tools(before_each, after_each, profile)
     H.init(e)
   end)
   after_each(function()
-    os.remove(config.path())
+    H.drop_configs()
     auth.token, http.request, config.path, config.getenv = table.unpack(saved)
   end)
   local n = 100
