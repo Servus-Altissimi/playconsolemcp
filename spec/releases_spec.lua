@@ -75,6 +75,25 @@ describe("tracks", function()
     assert.equal(0, #calls)
   end)
 
+  it("guards the production track of every form factor", function()
+    local calls = H.fake_http({})
+    for _, track in ipairs({ "wear:production", "tv:production", "automotive:production" }) do
+      local _, err = call("tracks", { action = "update", track = track, release = { version_codes = { 11 } } })
+      assert.truthy(err:find("needs confirm=true", 1, true), track)
+    end
+    assert.equal(0, #calls)
+  end)
+
+  it("keeps a running rollout when a draft is added", function()
+    local releases = { LIVE.releases[1], { status = "inProgress", versionCodes = { "11" }, userFraction = 0.1 },
+      { status = "draft", versionCodes = { "12" } } }
+    local calls = H.fake_http({ EDIT, H.ok({ track = "beta", releases = releases }), H.ok({}), COMMIT })
+    call("tracks", { action = "update", track = "beta", release = { version_codes = { 13 }, status = "draft" } })
+    local after = H.shape(calls[3]).body.releases
+    assert.same({ "completed", "inProgress", "draft" }, { after[1].status, after[2].status, after[3].status })
+    assert.same({ "13" }, after[3].versionCodes)
+  end)
+
   it("promotes the live release, overriding status and fraction", function()
     local calls = H.fake_http({ EDIT, H.ok({ track = "internal", releases = { { name = "1.1", status = "completed",
       versionCodes = { "11" }, releaseNotes = { { language = "en-US", text = "New" } } } } }), H.ok(LIVE), H.ok({}), COMMIT })

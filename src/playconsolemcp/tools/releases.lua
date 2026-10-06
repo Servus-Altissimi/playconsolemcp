@@ -107,13 +107,13 @@ function M.release(spec, key)
   return r
 end
 
--- The releases a track keeps when `new` goes on it: a staged or draft release
--- sits beside the release that is live now; a completed one replaces it.
+-- The releases a track keeps when `new` goes on it: a completed release
+-- replaces them all, a staged one the last rollout, a draft only other drafts.
 function M.merge(current, new)
   local out = util.array()
   if new.status ~= "completed" then
     for _, r in ipairs(current.releases or {}) do
-      if r.status == "completed" then out[#out + 1] = r end
+      if r.status == "completed" or (new.status == "draft" and r.status ~= "draft") then out[#out + 1] = r end
     end
   end
   out[#out + 1] = new
@@ -121,7 +121,8 @@ function M.merge(current, new)
 end
 
 local function guard_production(args, track, what)
-  if track == "production" then util.need_confirm(args, what .. " on production (it reaches real users)") end
+  -- other form factors have their own, such as wear:production
+  if track == "production" or track:match(":production$") then util.need_confirm(args, what .. " on production (it reaches real users)") end
 end
 
 local function put_track(s, base, track, releases)
@@ -281,14 +282,14 @@ local function need_file(args, key, exts)
   return path, size
 end
 
--- upload an artifact into the edit and, when args.track is given, put the
--- new version code on that track in the same edit
+-- upload an artifact and, given a track, release it there in the same edit
 local function upload_artifact(args, env, kind, exts)
   local file, size = need_file(args, "path", exts)
   local new_release
-  if util.present(args.track) then
+  local track = util.str(args, "track")
+  if track then
     new_release = util.record(args, "release") or {}
-    guard_production(args, args.track, "Releasing an upload")
+    guard_production(args, track, "Releasing an upload")
     -- validate the release before spending an upload on it
     local probe = util.copy(new_release)
     probe.version_codes = { 1 }
@@ -312,10 +313,10 @@ local function upload_artifact(args, env, kind, exts)
       spec.version_codes = { s.dry_run and 1 or out.version_code }
       local rel = M.release(spec)
       if s.dry_run then rel.versionCodes = util.array({ "{version_code}" }) end
-      local t = get_track(s, base, args.track)
+      local t = get_track(s, base, track)
       local releases = M.merge(t, rel)
-      put_track(s, base, args.track, releases)
-      out.release = summary(args.track, t.releases, releases)
+      put_track(s, base, track, releases)
+      out.release = summary(track, t.releases, releases)
     end
     return out
   end)
@@ -350,8 +351,9 @@ function M.register(srv)
     name = "tracks",
     title = "Release tracks",
     description = "Release tracks (production, beta, alpha, internal, custom). list/get show releases. " ..
-      "update puts release{version_codes, status, user_fraction, release_notes, ...} on a track: a draft or " ..
-      "staged (inProgress) release sits beside the live completed one, a completed release replaces it. " ..
+      "update puts release{version_codes, status, user_fraction, release_notes, ...} on a track: a completed " ..
+      "release replaces everything there, a staged (inProgress) one sits beside the live release and replaces " ..
+      "the last rollout, a draft only replaces another draft. " ..
       "promote copies from_track's live release to track. halt / resume / complete / set_rollout manage a " ..
       "staged rollout. countries lists a track's country availability. Any write to production needs " ..
       "confirm=true.",
