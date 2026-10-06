@@ -1,0 +1,29 @@
+package = "playconsolemcp"
+version = "0.1.0-1"
+source = { url = "git+https://github.com/Servus-Altissimi/playconsolemcp.git" }
+description = {
+  summary = "Google Play Console as an MCP server, in Lua",
+  detailed = "MCP server (RocksMCP) for the Google Play Developer and Reporting APIs: store listings, images, " ..
+    "tracks, bundle uploads, reviews, vitals, products, subscriptions, purchases, orders and users. Talks to " ..
+    "the APIs directly with a service account.",
+  license = "MIT",
+}
+dependencies = {
+  "lua >= 5.4",
+  "dkjson >= 2.5",
+  "luasocket >= 3.0",
+  "luasec >= 1.0",
+  "luaossl >= 20200709",
+  "rocksmcp >= 0.1.1",
+}
+build = {
+  type = "builtin",
+  modules = {
+    ["playconsolemcp"] = "src/playconsolemcp/init.lua",
+    ["playconsolemcp.config"] = "src/playconsolemcp/config.lua",
+    ["playconsolemcp.tool"] = "src/playconsolemcp/tool.lua",
+    ["playconsolemcp.util"] = "src/playconsolemcp/util.lua",
+    ["playconsolemcp.tools.account"] = "src/playconsolemcp/tools/account.lua",
+  },
+  install = { bin = { playconsolemcp = "bin/playconsolemcp" } },
+}

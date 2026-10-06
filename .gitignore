@@ -1,0 +1,6 @@
+*.rock
+/.rocks/
+/.luarocks/
+/lua_modules/
+*service-account*.json
+luacov.*.out
