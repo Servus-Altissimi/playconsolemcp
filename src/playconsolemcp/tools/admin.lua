@@ -174,10 +174,9 @@ local RECOVERY_ACTIONS = {
   add_targeting = function(args, env)
     local id = recovery_id(args)
     local update = util.copy(util.record(args, "targeting_update", true))
-    local s = env.session(args.dry_run == true)
-    s:write{ method = "POST", path = recovery_path(env, id, "addTargeting"), body = { targetingUpdate = update } }
-    if s.dry_run then return s:plan() end
-    return { id = id, targeting_added = true }
+    return write(args, env, { method = "POST", path = recovery_path(env, id, "addTargeting"),
+      body = { targetingUpdate = update } }, "Widening a recovery action (a deployed one reaches more users at once)",
+      function() return { id = id, targeting_added = true } end)
   end,
   deploy = function(args, env)
     local id = recovery_id(args)
@@ -235,7 +234,7 @@ function M.register(srv)
     title = "App recovery",
     description = "App recovery actions: prompt users on a broken version to update. list (required " ..
       "version_code), create a draft (targeting{versionList{versionCodes}, regions, androidSdks} in the API's " ..
-      "shape), add_targeting (targeting_update), deploy (confirm=true), cancel (confirm=true).",
+      "shape), add_targeting (targeting_update, confirm=true), deploy (confirm=true), cancel (confirm=true).",
     action_order = { "list", "create", "add_targeting", "deploy", "cancel" },
     actions = RECOVERY_ACTIONS,
     destructive = true,
