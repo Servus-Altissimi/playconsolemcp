@@ -53,6 +53,9 @@ function M.run(s, pkg, opts, fn)
   local cok, cerr = pcall(M.commit, s, pkg, id, opts.not_for_review)
   if not cok then
     M.discard(s, pkg, id)
+    if tostring(cerr):match("^Play API request failed") then
+      util.fail("No answer to the commit, so it may have gone through; check the live state before retrying: " .. cerr)
+    end
     util.fail("Commit failed, nothing changed: " .. tostring(cerr))
   end
   return res, { edit_id = id, committed = true }

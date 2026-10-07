@@ -67,6 +67,13 @@ describe("edits tool", function()
     assert.same({ changesNotSentForReview = "true" }, H.shape(calls[4]).query)
   end)
 
+  it("does not call a commit failed when Play never answered", function()
+    H.fake_http({ EDIT, H.ok({ defaultLanguage = "en-US" }), H.ok({}), { err = "timeout" }, GONE })
+    local _, err = call("app_details", { action = "update", default_language = "nl-NL" })
+    assert.truthy(err:find("may have gone through", 1, true), err)
+    assert.is_nil(err:find("nothing changed", 1, true))
+  end)
+
   it("plans a commit on a dry run", function()
     local calls = H.fake_http({})
     local _, out = call("edits", { action = "commit", edit_id = "E", dry_run = true })
