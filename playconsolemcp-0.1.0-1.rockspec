@@ -6,6 +6,7 @@ description = {
   detailed = "MCP server (RocksMCP) for the Google Play Developer and Reporting APIs: store listings, images, " ..
     "tracks, bundle uploads, reviews, vitals, products, subscriptions, purchases, orders and users. Talks to " ..
     "the APIs directly with a service account.",
+  homepage = "https://github.com/Servus-Altissimi/playconsolemcp",
   license = "MIT",
 }
 dependencies = {
