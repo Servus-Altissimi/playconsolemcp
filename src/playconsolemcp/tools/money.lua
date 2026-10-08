@@ -1,6 +1,4 @@
--- Monetization: one-time products, subscriptions, base plans, offers,
--- purchases, orders and external transactions. Product and subscription
--- bodies are passed in the API's own shape (camelCase), as get returns them.
+-- Product and subscription bodies stay in the API's own shape, as get returns them.
 local mcp = require("rocksmcp")
 local client = require("playconsolemcp.client")
 local tool = require("playconsolemcp.tool")
@@ -8,6 +6,7 @@ local util = require("playconsolemcp.util")
 
 local S = mcp.schema
 local M = {}
+local write = tool.write
 
 -- the first published regions version; Play accepts older versions on purpose
 M.REGIONS_VERSION = "2022/02"
@@ -104,13 +103,10 @@ local function regions_arg(args) return util.strings(args, "regions") end
 
 -- a batch write whose dry run shows the request and whose real run reports per-item results
 local function batch(args, env, path, body, results_key)
-  local s = env.session(args.dry_run == true)
-  local r = s:write{ method = "POST", path = path, body = body }
-  if s.dry_run then return s:plan() end
-  return { ok = true, [results_key] = r and r[results_key] or util.array() }
+  return write(args, env, { method = "POST", path = path, body = body }, nil, function(r)
+    return { ok = true, [results_key] = r and r[results_key] or util.array() }
+  end)
 end
-
--- products ------------------------------------------------------------------
 
 local function product_summary(p, regions)
   local opts = util.array()
@@ -162,8 +158,6 @@ local PRODUCT_ACTIONS = {
   end,
 }
 
--- subscriptions -------------------------------------------------------------
-
 local function plan_type(b)
   if b.autoRenewingBasePlanType then return "auto-renewing " .. tostring(b.autoRenewingBasePlanType.billingPeriodDuration) end
   if b.prepaidBasePlanType then return "prepaid " .. tostring(b.prepaidBasePlanType.billingPeriodDuration) end
@@ -199,11 +193,9 @@ local SUB_ACTIONS = {
     local id = util.str(sub, "productId")
     if not id then util.fail("subscription.productId is required") end
     sub.packageName = env.package()
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = app(env, "/subscriptions"), body = sub,
-      query = { productId = id, ["regionsVersion.version"] = regions_version(args) } }
-    if s.dry_run then return s:plan() end
-    return { created = sub_summary(r or sub, { "US" }) }
+    return write(args, env, { method = "POST", path = app(env, "/subscriptions"), body = sub,
+      query = { productId = id, ["regionsVersion.version"] = regions_version(args) } }, nil,
+      function(r) return { created = sub_summary(r or sub, { "US" }) } end)
   end,
   update = function(args, env)
     local items = util.objects(args, "subscriptions")
@@ -220,11 +212,8 @@ local SUB_ACTIONS = {
   end,
   archive = function(args, env)
     local id = util.str(args, "product_id", true)
-    util.need_confirm(args, "Archiving a subscription")
-    local s = env.session(args.dry_run == true)
-    s:write{ method = "POST", path = app(env, "/subscriptions/%s:archive", id), body = util.object() }
-    if s.dry_run then return s:plan() end
-    return { product_id = id, archived = true }
+    return write(args, env, { method = "POST", path = app(env, "/subscriptions/%s:archive", id), body = util.object() },
+      "Archiving a subscription", function() return { product_id = id, archived = true } end)
   end,
   delete = function(args, env)
     local id = util.str(args, "product_id", true)
@@ -237,8 +226,6 @@ local SUB_ACTIONS = {
   end,
 }
 
--- base plans ----------------------------------------------------------------
-
 local function plan_path(env, args, suffix)
   local pid = util.str(args, "product_id", true)
   local bid = util.str(args, "base_plan_id", true)
@@ -248,15 +235,14 @@ end
 local function plan_state(verb, guard)
   return function(args, env)
     local path, pid, bid = plan_path(env, args, ":" .. verb)
-    if guard then util.need_confirm(args, guard) end
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = path, body = { packageName = env.package(), productId = pid, basePlanId = bid } }
-    if s.dry_run then return s:plan() end
-    local state
-    for _, b in ipairs((r or {}).basePlans or {}) do
-      if b.basePlanId == bid then state = b.state end
-    end
-    return { product_id = pid, base_plan_id = bid, state = state }
+    local body = { packageName = env.package(), productId = pid, basePlanId = bid }
+    return write(args, env, { method = "POST", path = path, body = body }, guard, function(r)
+      local state
+      for _, b in ipairs((r or {}).basePlans or {}) do
+        if b.basePlanId == bid then state = b.state end
+      end
+      return { product_id = pid, base_plan_id = bid, state = state }
+    end)
   end
 end
 
@@ -265,25 +251,18 @@ local PLAN_ACTIONS = {
   deactivate = plan_state("deactivate", "Deactivating a base plan (no new subscribers)"),
   delete = function(args, env)
     local path, pid, bid = plan_path(env, args, "")
-    util.need_confirm(args, "Deleting a base plan")
-    local s = env.session(args.dry_run == true)
-    s:write{ method = "DELETE", path = path }
-    if s.dry_run then return s:plan() end
-    return { product_id = pid, base_plan_id = bid, deleted = true }
+    return write(args, env, { method = "DELETE", path = path }, "Deleting a base plan",
+      function() return { product_id = pid, base_plan_id = bid, deleted = true } end)
   end,
   migrate_prices = function(args, env)
     local path, pid, bid = plan_path(env, args, ":migratePrices")
     local migrations = util.objects(args, "regional_price_migrations")
-    util.need_confirm(args, "Moving existing subscribers to new prices")
-    local s = env.session(args.dry_run == true)
-    s:write{ method = "POST", path = path, body = { packageName = env.package(), productId = pid, basePlanId = bid,
-      regionalPriceMigrations = util.array(util.copy(migrations)), regionsVersion = { version = regions_version(args) } } }
-    if s.dry_run then return s:plan() end
-    return { product_id = pid, base_plan_id = bid, migrated_regions = #migrations }
+    local body = { packageName = env.package(), productId = pid, basePlanId = bid,
+      regionalPriceMigrations = util.array(util.copy(migrations)), regionsVersion = { version = regions_version(args) } }
+    return write(args, env, { method = "POST", path = path, body = body }, "Moving existing subscribers to new prices",
+      function() return { product_id = pid, base_plan_id = bid, migrated_regions = #migrations } end)
   end,
 }
-
--- offers --------------------------------------------------------------------
 
 local function offers_base(env, args)
   local pid = util.str(args, "product_id", true)
@@ -306,12 +285,9 @@ local function offer_state(verb, guard)
   return function(args, env)
     local base, pid, bid = offers_base(env, args)
     local oid = util.str(args, "offer_id", true)
-    if guard then util.need_confirm(args, guard) end
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = base .. client.path("/%s:" .. verb, oid),
-      body = { packageName = env.package(), productId = pid, basePlanId = bid, offerId = oid } }
-    if s.dry_run then return s:plan() end
-    return { offer_id = oid, state = r and r.state }
+    return write(args, env, { method = "POST", path = base .. client.path("/%s:" .. verb, oid),
+      body = { packageName = env.package(), productId = pid, basePlanId = bid, offerId = oid } }, guard,
+      function(r) return { offer_id = oid, state = r and r.state } end)
   end
 end
 
@@ -334,11 +310,9 @@ local OFFER_ACTIONS = {
     local oid = util.str(offer, "offerId")
     if not oid then util.fail("offer.offerId is required") end
     offer.packageName, offer.productId, offer.basePlanId = env.package(), pid, bid
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = base, body = offer,
-      query = { offerId = oid, ["regionsVersion.version"] = regions_version(args) } }
-    if s.dry_run then return s:plan() end
-    return { created = offer_summary(r or offer, {}) }
+    return write(args, env, { method = "POST", path = base, body = offer,
+      query = { offerId = oid, ["regionsVersion.version"] = regions_version(args) } }, nil,
+      function(r) return { created = offer_summary(r or offer, {}) } end)
   end,
   update = function(args, env)
     local base, pid, bid = offers_base(env, args)
@@ -359,15 +333,10 @@ local OFFER_ACTIONS = {
   delete = function(args, env)
     local base = offers_base(env, args)
     local oid = util.str(args, "offer_id", true)
-    util.need_confirm(args, "Deleting an offer")
-    local s = env.session(args.dry_run == true)
-    s:write{ method = "DELETE", path = base .. client.path("/%s", oid) }
-    if s.dry_run then return s:plan() end
-    return { offer_id = oid, deleted = true }
+    return write(args, env, { method = "DELETE", path = base .. client.path("/%s", oid) }, "Deleting an offer",
+      function() return { offer_id = oid, deleted = true } end)
   end,
 }
-
--- purchases -----------------------------------------------------------------
 
 local function token(args) return util.str(args, "token", true) end
 
@@ -396,11 +365,8 @@ local function subscription_purchase(r)
 end
 
 local function post(args, env, path, body, guard, done)
-  if guard then util.need_confirm(args, guard) end
-  local s = env.session(args.dry_run == true)
-  s:write{ method = "POST", path = path, body = body or util.object() }
-  if s.dry_run then return s:plan() end
-  return done
+  return write(args, env, { method = "POST", path = path, body = body or util.object() }, guard,
+    function() return done end)
 end
 
 local PURCHASE_ACTIONS = {
@@ -449,8 +415,6 @@ local PURCHASE_ACTIONS = {
   end,
 }
 
--- orders --------------------------------------------------------------------
-
 -- buyer address left out: the agent does not need customers' addresses
 local function order_shape(o)
   local items = util.array()
@@ -475,9 +439,7 @@ local ORDER_ACTIONS = {
       if not tostring(r):match("^Play API 404") then error(r, 0) end
       r = { orders = {} }
       for _, id in ipairs(ids) do
-        local found, o = pcall(s.send, s, { path = app(env, "/orders/%s", id) })
-        if found and o then table.insert(r.orders, o)
-        elseif not tostring(o):match("^Play API 404") then error(o, 0) end
+        r.orders[#r.orders + 1] = s:find{ path = app(env, "/orders/%s", id) }
       end
     end
     r = r or {}
@@ -493,15 +455,12 @@ local ORDER_ACTIONS = {
   refund = function(args, env)
     local id = util.str(args, "order_id", true)
     local revoke = args.revoke == true
-    util.need_confirm(args, "Refunding an order" .. (revoke and " and revoking the purchase" or ""))
-    local s = env.session(args.dry_run == true)
-    s:write{ method = "POST", path = app(env, "/orders/%s:refund", id), query = { revoke = revoke and "true" or nil } }
-    if s.dry_run then return s:plan() end
-    return { order_id = id, refunded = true, revoked = revoke }
+    return write(args, env, { method = "POST", path = app(env, "/orders/%s:refund", id),
+      query = { revoke = revoke and "true" or nil } },
+      "Refunding an order" .. (revoke and " and revoking the purchase" or ""),
+      function() return { order_id = id, refunded = true, revoked = revoke } end)
   end,
 }
-
--- external transactions -----------------------------------------------------
 
 local EXTERNAL_ACTIONS = {
   get = function(args, env)
@@ -511,22 +470,16 @@ local EXTERNAL_ACTIONS = {
   create = function(args, env)
     local id = util.str(args, "transaction_id", true)
     local tx = need_obj(args, "transaction")
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = app(env, "/externalTransactions"), body = tx,
-      query = { externalTransactionId = id } }
-    if s.dry_run then return s:plan() end
-    return { transaction = r }
+    return write(args, env, { method = "POST", path = app(env, "/externalTransactions"), body = tx,
+      query = { externalTransactionId = id } }, nil, function(r) return { transaction = r } end)
   end,
   refund = function(args, env)
     local id = util.str(args, "transaction_id", true)
     local body = { refundTime = util.str(args, "refund_time", true) }
     local partial = util.record(args, "partial_refund")
     if partial then body.partialRefund = util.copy(partial) else body.fullRefund = util.object() end
-    util.need_confirm(args, "Reporting an external transaction refund")
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = app(env, "/externalTransactions/%s:refund", id), body = body }
-    if s.dry_run then return s:plan() end
-    return { transaction = r }
+    return write(args, env, { method = "POST", path = app(env, "/externalTransactions/%s:refund", id), body = body },
+      "Reporting an external transaction refund", function(r) return { transaction = r } end)
   end,
 }
 

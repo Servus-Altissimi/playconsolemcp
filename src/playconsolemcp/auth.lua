@@ -1,6 +1,5 @@
--- Service-account auth: mint an RS256 JWT, trade it for an access token, keep
--- the token in memory until shortly before it expires. Nothing is written to
--- disk, and no field of the key file except client_email ever leaves here.
+-- Tokens stay in memory, and of the key file only client_email and project_id
+-- ever leave this module.
 local json = require("dkjson")
 local http = require("playconsolemcp.http")
 local config = require("playconsolemcp.config")

@@ -1,5 +1,3 @@
--- Account administration: users and their app grants, device tier configs,
--- app recovery actions.
 local mcp = require("rocksmcp")
 local client = require("playconsolemcp.client")
 local tool = require("playconsolemcp.tool")
@@ -7,6 +5,7 @@ local util = require("playconsolemcp.util")
 
 local S = mcp.schema
 local M = {}
+local write = tool.write
 
 M.MAX_USERS = 1000
 
@@ -28,14 +27,6 @@ local function user_shape(u)
   end
   return { email = u.email, access_state = u.accessState, permissions = u.developerAccountPermissions or util.array(),
     expires = u.expirationTime, partial = u.partial, grants = grants }
-end
-
-local function write(args, env, req, guard, done)
-  util.need_confirm(args, guard)
-  local s = env.session(args.dry_run == true)
-  local r = s:write(req)
-  if s.dry_run then return s:plan() end
-  return done(r)
 end
 
 local USER_ACTIONS = {
@@ -103,8 +94,6 @@ local USER_ACTIONS = {
   end,
 }
 
--- device tiers --------------------------------------------------------------
-
 local function tiers_path(env, id)
   if id then return client.path("applications/%s/deviceTierConfigs/%s", env.package(), id) end
   return client.path("applications/%s/deviceTierConfigs", env.package())
@@ -128,15 +117,11 @@ local TIER_ACTIONS = {
   end,
   create = function(args, env)
     local cfg = util.copy(util.record(args, "config", true))
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = tiers_path(env), body = cfg,
-      query = { allowUnknownDevices = args.allow_unknown_devices == true and "true" or nil } }
-    if s.dry_run then return s:plan() end
-    return { created = r and r.deviceTierConfigId, config = r }
+    return write(args, env, { method = "POST", path = tiers_path(env), body = cfg,
+      query = { allowUnknownDevices = args.allow_unknown_devices == true and "true" or nil } }, nil,
+      function(r) return { created = r and r.deviceTierConfigId, config = r } end)
   end,
 }
-
--- app recovery --------------------------------------------------------------
 
 local function recovery_path(env, id, verb)
   if id then return client.path("applications/%s/appRecoveries/%s:" .. verb, env.package(), id) end
@@ -166,10 +151,9 @@ local RECOVERY_ACTIONS = {
       targeting = util.copy(util.record(args, "targeting", true)),
       remoteInAppUpdate = { isRemoteInAppUpdateRequested = true },
     }
-    local s = env.session(args.dry_run == true)
-    local r = s:write{ method = "POST", path = recovery_path(env), body = body }
-    if s.dry_run then return s:plan() end
-    return { created = r and recovery_shape(r), note = "A draft: deploy it to make it reach users" }
+    return write(args, env, { method = "POST", path = recovery_path(env), body = body }, nil, function(r)
+      return { created = r and recovery_shape(r), note = "A draft: deploy it to make it reach users" }
+    end)
   end,
   add_targeting = function(args, env)
     local id = recovery_id(args)

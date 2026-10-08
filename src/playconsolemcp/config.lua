@@ -1,12 +1,3 @@
--- Profiles: which service account, app and developer account a call acts for.
--- $XDG_CONFIG_HOME/playconsolemcp/config.json (else ~/.config/playconsolemcp):
---   { "default_profile": "main",
---     "profiles": { "main": { "credentials": "~/sa.json", "package": "com.x",
---                             "developer_id": "123" } } }
--- Fields a profile leaves out fall back to PLAYCONSOLE_CREDENTIALS (else
--- GOOGLE_APPLICATION_CREDENTIALS), PLAYCONSOLE_PACKAGE and
--- PLAYCONSOLE_DEVELOPER_ID. The profile is the tool's `profile` argument, else
--- $PLAYCONSOLE_PROFILE, else the file's default_profile, else "default".
 local json = require("dkjson")
 
 local M = {}

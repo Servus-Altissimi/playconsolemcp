@@ -1,4 +1,3 @@
--- Reviews and Android vitals.
 local mcp = require("rocksmcp")
 local json = require("dkjson")
 local client = require("playconsolemcp.client")
@@ -16,8 +15,6 @@ local function iso(ts)
   local secs = type(ts) == "table" and tonumber(ts.seconds)
   return secs and os.date("!%Y-%m-%dT%H:%M:%SZ", secs) or nil
 end
-
--- reviews -------------------------------------------------------------------
 
 local function shape_review(r, full)
   local user, dev
@@ -114,8 +111,6 @@ local REVIEW_ACTIONS = {
     return out
   end,
 }
-
--- vitals --------------------------------------------------------------------
 
 -- friendly name -> metric set, default metrics
 M.METRICS = {

@@ -1,4 +1,3 @@
--- Store presence: app details, edits, listings, images, testers.
 local mcp = require("rocksmcp")
 local json = require("dkjson")
 local client = require("playconsolemcp.client")
@@ -32,23 +31,6 @@ local DETAIL_FIELDS = {
   contact_phone = "contactPhone",
   contact_website = "contactWebsite",
 }
-
-local function edit_props(props, write)
-  props.edit_id = tool.EDIT_ID
-  if write then
-    props.dry_run = tool.DRY_RUN
-    props.changes_not_sent_for_review = tool.NOT_FOR_REVIEW
-  end
-  return props
-end
-
--- a 404 is "absent"; anything else is a real failure
-local function try_get(s, req)
-  local ok, res = pcall(s.send, s, req)
-  if ok then return res end
-  if tostring(res):match("^Play API 404") then return nil end
-  error(res, 0)
-end
 
 -- {field = {from, to}} for every supplied value that differs from current
 local function changes(current, wanted)
@@ -91,8 +73,6 @@ local function full_listing(l)
     full_description = l.fullDescription, video = l.video }
 end
 
--- app_details -------------------------------------------------------------
-
 local function details_get(args, env)
   return edits.call(args, env, false, function(s, _, base)
     local d = s:send{ path = base .. "/details" } or {}
@@ -126,8 +106,6 @@ local function details_update(args, env)
     return { changed = true, changes = diff }
   end)
 end
-
--- edits ---------------------------------------------------------------------
 
 local function need_edit(args) return util.str(args, "edit_id", true) end
 
@@ -209,15 +187,12 @@ local EDIT_ACTIONS = {
   end,
   delete = function(args, env)
     local id = need_edit(args)
-    local s = env.session(args.dry_run == true)
-    s:write{ method = "DELETE", path = edits.base(env.package(), id) }
-    if s.dry_run then return s:plan() end
-    return { edit_id = id, deleted = true, note = "staged changes discarded; live app untouched" }
+    return tool.write(args, env, { method = "DELETE", path = edits.base(env.package(), id) }, nil, function()
+      return { edit_id = id, deleted = true, note = "staged changes discarded; live app untouched" }
+    end)
   end,
   diff = diff,
 }
-
--- listings ------------------------------------------------------------------
 
 local function listings_list(args, env)
   return edits.call(args, env, false, function(s, _, base)
@@ -241,7 +216,7 @@ local function listings_get(args, env)
     end
     local missing = util.array()
     for _, loc in ipairs(locales) do
-      local l = try_get(s, { path = base .. client.path("/listings/%s", loc) })
+      local l = s:find{ path = base .. client.path("/listings/%s", loc) }
       if l then out[#out + 1] = full_listing(l) else missing[#missing + 1] = loc end
     end
     return { count = #out, listings = out, missing = missing }
@@ -271,7 +246,7 @@ local function listings_update(args, env)
     for i, p in ipairs(planned) do
       local path = base .. client.path("/listings/%s", p.locale)
       local ok, res = pcall(function()
-        local current = try_get(s, { path = path })
+        local current = s:find{ path = path }
         local diff = changes(current, p.wanted)
         if not diff then return { locale = p.locale, status = "unchanged" } end
         local body = {}
@@ -308,7 +283,7 @@ local function listings_delete(args, env)
     for i, loc in ipairs(locales) do
       local path = base .. client.path("/listings/%s", loc)
       local ok, res = pcall(function()
-        local current = try_get(s, { path = path })
+        local current = s:find{ path = path }
         if not current then return { locale = loc, status = "absent" } end
         s:write{ method = "DELETE", path = path }
         return { locale = loc, status = "deleted", title = current.title,
@@ -320,8 +295,6 @@ local function listings_delete(args, env)
     return { deleted = deleted, results = results }, deleted > 0
   end)
 end
-
--- images --------------------------------------------------------------------
 
 local MIME = { png = "image/png", jpg = "image/jpeg", jpeg = "image/jpeg" }
 
@@ -417,8 +390,6 @@ local IMAGE_ACTIONS = {
   end,
 }
 
--- testers -------------------------------------------------------------------
-
 local TESTER_ACTIONS = {
   get = function(args, env)
     local track = util.str(args, "track", true)
@@ -457,7 +428,7 @@ function M.register(srv)
       "contact_website clears it.",
     action_order = { "get", "update" },
     actions = { get = details_get, update = details_update },
-    props = edit_props({
+    props = tool.edit_props({
       default_language = S.str("BCP-47 default language, e.g. en-US"),
       contact_email = S.str("Contact email"),
       contact_phone = S.str("Contact phone ('' clears)"),
@@ -493,7 +464,7 @@ function M.register(srv)
     action_order = { "list", "get", "update", "delete" },
     actions = { list = listings_list, get = listings_get, update = listings_update, delete = listings_delete },
     destructive = true,
-    props = edit_props({
+    props = tool.edit_props({
       locales = S.arr(S.str(), "Locales, e.g. [\"en-US\", \"es-ES\"] (get, delete)"),
       listings = S.arr(S.obj({
         locale = S.str("Locale, e.g. en-US"),
@@ -516,7 +487,7 @@ function M.register(srv)
     action_order = { "list", "upload", "delete", "delete_all" },
     actions = IMAGE_ACTIONS,
     destructive = true,
-    props = edit_props({
+    props = tool.edit_props({
       locale = S.str("Locale, e.g. en-US"),
       type = S.enum(M.IMAGE_TYPES, "Image type (upload, delete, delete_all)"),
       types = S.arr(S.enum(M.IMAGE_TYPES), "Types to list (default all)"),
@@ -534,7 +505,7 @@ function M.register(srv)
       "update replaces the full list; [] clears it. Individual tester emails are managed in the console.",
     action_order = { "get", "update" },
     actions = TESTER_ACTIONS,
-    props = edit_props({
+    props = tool.edit_props({
       track = S.str("Track name, e.g. internal, alpha, beta"),
       google_groups = S.arr(S.str(), "Group emails (update; replaces the list)"),
     }, true),

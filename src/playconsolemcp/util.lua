@@ -1,4 +1,3 @@
--- Argument checks and result shaping shared by every tool module.
 local json = require("dkjson")
 
 local M = {}

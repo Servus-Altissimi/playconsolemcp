@@ -1,5 +1,3 @@
--- Every Play API call goes through here: fixed API roots, escaped path
--- segments, the bearer header, and Google's error body turned into one line.
 local json = require("dkjson")
 local http = require("playconsolemcp.http")
 local auth = require("playconsolemcp.auth")
@@ -89,14 +87,20 @@ function M.send(profile, req)
   return data
 end
 
--- A session for one tool call. send() always goes out (reads, and opening or
--- discarding an edit, which change nothing); write() is recorded instead of
--- sent on a dry run. On a dry run, recorded paths show a temporary edit's id
--- as {edit_id}, since a real run opens its own.
+-- A session for one tool call. send() always goes out; write() is recorded
+-- instead on a dry run, with a temporary edit's id shown as {edit_id}.
 function M.session(profile, dry_run)
   local s = { dry_run = dry_run == true, planned = util.array(), aliases = {} }
 
   function s:send(req) return M.send(profile, req) end
+
+  -- send, with nil for a 404
+  function s:find(req)
+    local ok, res = pcall(self.send, self, req)
+    if ok then return res end
+    if tostring(res):match("^Play API 404") then return nil end
+    error(res, 0)
+  end
 
   function s:write(req)
     if not self.dry_run then return M.send(profile, req) end

@@ -1,6 +1,4 @@
--- Play keeps store data behind edits: open one, change it, commit it. A tool
--- either works inside the caller's edit (and leaves committing to them) or
--- runs the whole open, work, commit-or-discard cycle itself.
+-- Play keeps store data behind edits: open one, change it, commit or discard it.
 local client = require("playconsolemcp.client")
 local util = require("playconsolemcp.util")
 
@@ -25,10 +23,9 @@ function M.commit(s, pkg, id, not_for_review)
     query = not_for_review and { changesNotSentForReview = "true" } or nil }
 end
 
--- opts: { edit_id?, write?, not_for_review? }. fn(edit_id) does the work and
--- may return false as a second value to say it changed nothing, in which case
--- the edit is discarded rather than committed. Returns fn's result and
--- { edit_id, committed }.
+-- opts: { edit_id?, write?, not_for_review? }. A given edit_id is worked in and
+-- never committed. fn(edit_id) returns false as a second value when it changed
+-- nothing, so the edit is discarded. Returns fn's result and { edit_id, committed }.
 function M.run(s, pkg, opts, fn)
   if opts.edit_id then
     return fn(opts.edit_id), { edit_id = opts.edit_id, committed = false }
@@ -61,9 +58,8 @@ function M.run(s, pkg, opts, fn)
   return res, { edit_id = id, committed = true }
 end
 
--- The common shape of a tool call over an edit: resolves the package, the
--- session and the edit options from args, runs fn(s, pkg, base_path), and
--- puts the edit outcome (or the dry-run plan) on a table result.
+-- One tool call over an edit: runs fn(s, pkg, base_path) and puts the edit
+-- outcome, or the dry-run plan, on its result.
 function M.call(args, env, write, fn)
   local s = env.session(write and args.dry_run == true)
   local pkg = env.package()

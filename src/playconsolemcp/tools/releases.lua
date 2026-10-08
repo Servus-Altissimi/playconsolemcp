@@ -1,4 +1,3 @@
--- Releases: tracks, bundle and APK uploads, deobfuscation files, internal sharing.
 local mcp = require("rocksmcp")
 local json = require("dkjson")
 local client = require("playconsolemcp.client")
@@ -13,22 +12,10 @@ M.STATUSES = { "draft", "inProgress", "halted", "completed" }
 M.NOTES_LIMIT = 500
 M.LIST_LIMIT = 100
 
-local function edit_props(props, write)
-  props.edit_id = tool.EDIT_ID
-  if write then
-    props.dry_run = tool.DRY_RUN
-    props.changes_not_sent_for_review = tool.NOT_FOR_REVIEW
-  end
-  return props
-end
-
 local function track_path(base, track) return base .. client.path("/tracks/%s", track) end
 
 local function get_track(s, base, track)
-  local ok, t = pcall(s.send, s, { path = track_path(base, track) })
-  if ok then return t or { track = track } end
-  if tostring(t):match("^Play API 404") then return { track = track } end
-  error(t, 0)
+  return s:find{ path = track_path(base, track) } or { track = track }
 end
 
 local function compact_release(r)
@@ -122,7 +109,9 @@ end
 
 local function guard_production(args, track, what)
   -- other form factors have their own, such as wear:production
-  if track == "production" or track:match(":production$") then util.need_confirm(args, what .. " on production (it reaches real users)") end
+  if track == "production" or track:match(":production$") then
+    util.need_confirm(args, what .. " on production (it reaches real users)")
+  end
 end
 
 local function put_track(s, base, track, releases)
@@ -267,8 +256,6 @@ local TRACK_ACTIONS = {
   end,
 }
 
--- uploads ---------------------------------------------------------------------
-
 local function need_file(args, key, exts)
   local path = util.str(args, key, true)
   local ext = (path:match("%.(%w+)$") or ""):lower()
@@ -360,7 +347,7 @@ function M.register(srv)
     action_order = { "list", "get", "update", "promote", "halt", "resume", "complete", "set_rollout", "countries" },
     actions = TRACK_ACTIONS,
     destructive = true,
-    props = edit_props({
+    props = tool.edit_props({
       track = S.str("Track name"),
       from_track = S.str("Source track (promote)"),
       release = RELEASE_PROPS,
@@ -391,7 +378,7 @@ function M.register(srv)
       end,
       upload = function(args, env) return upload_artifact(args, env, "bundles", { "aab" }) end,
     },
-    props = edit_props({
+    props = tool.edit_props({
       path = S.str("Absolute path of the .aab (upload)"),
       version_code = S.int("Version code (find)"),
       limit = S.int("List size (default 20, max 100)"),
@@ -413,7 +400,7 @@ function M.register(srv)
       list = function(args, env) return list_artifacts(args, env, "apks") end,
       upload = function(args, env) return upload_artifact(args, env, "apks", { "apk" }) end,
     },
-    props = edit_props({
+    props = tool.edit_props({
       path = S.str("Absolute path of the .apk (upload)"),
       limit = S.int("List size (default 20, max 100)"),
       track = S.str("Also release the upload on this track (upload)"),
@@ -427,7 +414,7 @@ function M.register(srv)
     title = "Upload deobfuscation file",
     description = "Upload a ProGuard/R8 mapping (type proguard, mapping.txt) or native debug symbols " ..
       "(type nativeCode, .zip) for a version code, so crash stacks in vitals are readable.",
-    props = edit_props({
+    props = tool.edit_props({
       version_code = S.int("Version code the file belongs to"),
       path = S.str("Absolute path of mapping.txt or the symbols .zip"),
       type = S.enum({ "proguard", "nativeCode" }, "File type"),

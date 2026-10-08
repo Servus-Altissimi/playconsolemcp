@@ -1,7 +1,4 @@
--- Registers one tool with the arguments every tool shares (profile, package)
--- and, for an action-enum tool, dispatches on `action`. Handlers get
--- (args, env): env.profile is the resolved profile, env.package() the app
--- package (argument, else the profile's default) and fails when there is none.
+-- What every tool shares: profile and package, action dispatch, dry runs.
 local mcp = require("rocksmcp")
 local json = require("dkjson")
 local config = require("playconsolemcp.config")
@@ -24,6 +21,8 @@ M.EDIT_ID = S.str("Work inside this open edit and do not commit it (see edits). 
 M.NOT_FOR_REVIEW = S.bool("On commit, pass changesNotSentForReview=true (needed when Play rejects a commit " ..
   "with 'changes cannot be sent for review automatically')")
 
+-- what a handler gets beside its args: the profile, and package() and
+-- developer(), which fail when neither the call nor the profile has one
 function M.env(args)
   local name = args.profile
   if not util.present(name) then
@@ -53,6 +52,26 @@ function M.env(args)
     return tostring(d)
   end
   return env
+end
+
+-- the arguments of every tool that works inside an edit
+function M.edit_props(props, write)
+  props.edit_id = M.EDIT_ID
+  if write then
+    props.dry_run = M.DRY_RUN
+    props.changes_not_sent_for_review = M.NOT_FOR_REVIEW
+  end
+  return props
+end
+
+-- One write: sent and shaped by done(response), or its plan on a dry run.
+-- guard names an irreversible action, which then needs confirm=true.
+function M.write(args, env, req, guard, done)
+  if guard then util.need_confirm(args, guard) end
+  local s = env.session(args.dry_run == true)
+  local r = s:write(req)
+  if s.dry_run then return s:plan() end
+  return done(r)
 end
 
 local function keys(t)
