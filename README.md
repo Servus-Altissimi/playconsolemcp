@@ -1,43 +1,39 @@
 # playconsolemcp
 
-Google Play Console as an MCP server, in Lua, on [RocksMCP](../rocksmcp).
-It talks to the Google Play Developer API (androidpublisher v3) and the Play
-Developer Reporting API directly with a service account. No CLI, no Node, no
-Google client library.
+Google Play Console as an MCP server, in Lua, on
+[RocksMCP](https://github.com/Servus-Altissimi/rocksmcp).
 
-Store listings, graphics, app details, release tracks and staged rollouts,
-bundle and APK uploads, internal sharing, reviews and replies, Android vitals,
-one-time products, subscriptions, base plans, offers, purchases, orders,
-external transactions, users and grants, device tiers and app recovery.
+It talks to the Play Developer API and the Play Developer Reporting API
+directly, with a service account. An agent can use it to edit store listings in
+every language at once, roll a release out in stages, answer reviews, look into
+crashes, and handle products, subscriptions and refunds.
 
-## Requirements
-
-- Lua 5.4 and luarocks, OpenSSL headers (luasec and luaossl build against them)
-- A Google Cloud service account with a JSON key, invited in the Play Console
-  (Users and permissions) with the permissions the tools you use need, and
-  the Google Play Android Developer API and Play Developer Reporting API
-  enabled on its project
+Every write can be previewed with `dry_run`, and anything that cannot be undone
+or reaches real users needs `confirm`.
 
 ## Install
 
+You need Lua 5.4, luarocks, the OpenSSL headers, and a Google Cloud service
+account with a JSON key. [`SETUP.md`](SETUP.md) explains how to get one, and an
+agent can follow it for you.
+
 ```sh
+git clone https://github.com/Servus-Altissimi/playconsolemcp.git
 cd playconsolemcp
-for r in dkjson luasocket luasec luaossl rocksmcp; do
-  luarocks --lua-version 5.4 --tree .rocks install $r
-done
+luarocks --lua-version 5.4 --tree .rocks make --deps-only
+claude mcp add --scope user playconsolemcp -- "$PWD/bin/playconsolemcp"
 ```
 
 ## Configure
 
-`~/.config/playconsolemcp/config.json` (or `$XDG_CONFIG_HOME/...`, or
-`$PLAYCONSOLE_CONFIG`):
+`~/.config/playconsolemcp/config.json`:
 
 ```json
 {
   "default_profile": "main",
   "profiles": {
     "main": {
-      "credentials": "~/.config/gpc/service-account.json",
+      "credentials": "~/.config/playconsolemcp/service-account.json",
       "package": "com.example.app",
       "developer_id": "1234567890"
     }
@@ -45,83 +41,70 @@ done
 }
 ```
 
-One profile per service account or app. Every tool takes `profile` and
-`package`; both default from the profile. `developer_id` (the number in the
-console URL `play.google.com/console/developers/<id>`) is only needed by
-`users`.
+Use one profile per app or service account. Every tool takes `profile` and
+`package`, and falls back to the profile's own. `developer_id` is the number in
+the console's URL, and only `users` needs it.
 
-Environment variables (all optional; a profile's own fields win):
+A field that a profile leaves out comes from the environment:
 
 | Variable | Meaning |
 |---|---|
-| `PLAYCONSOLE_CONFIG` | config file path |
-| `PLAYCONSOLE_PROFILE` | default profile |
-| `PLAYCONSOLE_CREDENTIALS` | service-account key path (else `GOOGLE_APPLICATION_CREDENTIALS`) |
-| `PLAYCONSOLE_PACKAGE` | default package |
-| `PLAYCONSOLE_DEVELOPER_ID` | developer account id |
-| `PLAYCONSOLE_HTTP_TIMEOUT` | seconds per API call (default 60) |
-| `PLAYCONSOLE_UPLOAD_TIMEOUT` | seconds per upload (default 900) |
-| `PLAYCONSOLE_API_ROOT`, `PLAYCONSOLE_REPORTING_ROOT` | API origins (https only) |
+| `PLAYCONSOLE_CONFIG` | Path of the config file |
+| `PLAYCONSOLE_PROFILE` | Default profile |
+| `PLAYCONSOLE_CREDENTIALS` | Path of the key, else `GOOGLE_APPLICATION_CREDENTIALS` |
+| `PLAYCONSOLE_PACKAGE` | Default package |
+| `PLAYCONSOLE_DEVELOPER_ID` | Developer account id |
+| `PLAYCONSOLE_HTTP_TIMEOUT` | Seconds per call, default 60 |
+| `PLAYCONSOLE_UPLOAD_TIMEOUT` | Seconds per upload, default 900 |
 
-The key file is read when a token is needed and nothing from it but the
-service-account email is ever returned. Access tokens live in memory only.
-
-Register with Claude Code:
-
-```sh
-claude mcp add -s user playconsolemcp -- /path/to/playconsolemcp/bin/playconsolemcp
-```
+The key is read when a token is needed. Tools only ever return its email address
+and project, and access tokens stay in memory.
 
 ## Tools
 
-| Tool | Does |
+| Tool | |
 |---|---|
-| `status` | checks config, key, token, both APIs; call first |
-| `profiles`, `apps` | configured profiles; apps the account can see |
-| `app_details` | default language, contact email, phone, website |
-| `edits` | create, get, validate, commit, delete, diff an edit session |
-| `listings` | per-locale title and descriptions; bulk update and delete |
-| `images` | list, bulk upload, delete store graphics |
+| `status` | Checks the config, key, token and both APIs. Call it first |
+| `profiles`, `apps` | Configured profiles, and the apps the account can see |
+| `app_details` | Default language and contact details |
+| `edits` | Open, check, compare, commit or discard an edit |
+| `listings` | Title and descriptions per language, many at once |
+| `images` | Store graphics: list, upload, delete |
 | `testers` | Google Groups per testing track |
-| `tracks` | releases per track, promote, staged rollout halt / resume / complete / set_rollout, country availability |
-| `bundles`, `apks` | list, find, upload (and release on a track in the same commit) |
-| `deobfuscation_upload`, `internal_sharing_upload` | mapping files; internal sharing links |
-| `reviews` | list, get, bulk reply |
-| `vitals` | crash, ANR, startup, wakeup, wakelock, LMK, memory, error metrics; issues and reports; anomalies |
-| `products`, `subscriptions`, `base_plans`, `offers` | the monetization catalogue |
-| `purchases`, `orders`, `external_transactions` | verify, acknowledge, consume, revoke, refund |
-| `users`, `device_tiers`, `recovery` | account access, tiered delivery, app recovery |
+| `tracks` | Releases, promotion, staged rollouts, countries |
+| `bundles`, `apks` | List and upload, and release in the same call |
+| `deobfuscation_upload`, `internal_sharing_upload` | Mapping files, and test links |
+| `reviews` | List, read, and reply to many at once |
+| `vitals` | Crashes, ANRs, startup, wakelocks and memory, with the reports behind them |
+| `products`, `subscriptions`, `base_plans`, `offers` | What the app sells |
+| `purchases`, `orders`, `external_transactions` | Check, acknowledge, revoke, refund |
+| `users`, `device_tiers`, `recovery` | Account access, tiered delivery, app recovery |
 
-How the tools behave:
+## How it behaves
 
-- **Edits.** Store data changes inside an edit. A tool given `edit_id` stages
-  its change there and leaves committing to `edits`; without one it opens an
-  edit, applies, and commits in the same call, or discards the edit and says
-  so when anything fails. A write that changes nothing commits nothing.
-- **dry_run** on every write returns the exact requests (method, URL, body,
-  file) and sends no change. Reads still run, so the plan is computed against
-  the live state.
-- **confirm=true** is required for anything irreversible or user-facing:
-  deletes, refunds, revokes, consumes, public review replies, anything on the
-  production track, user access changes.
-- **Bulk first.** Listings, images, review replies, products, subscriptions,
-  offers and orders take arrays and report per-item results; one bad item does
-  not stop the rest.
-- **Untrusted text.** Review text, listing text and crash reports are user
-  content and are labelled as data. Long text is cut UTF-8 safe in lists, and
-  any result over 256 KB is refused with a hint to narrow it.
+Play keeps store changes in an edit until it is committed. A tool called without
+`edit_id` opens an edit, makes its change and commits it, or throws the edit away
+if something fails. With `edit_id` it only stages the change, and you commit
+everything together with `edits`.
 
-## Test
+- `dry_run` returns the exact requests and changes nothing. It still reads, so the
+  plan is worked out against the live app.
+- `confirm` is needed to delete, refund, revoke or consume, to post review
+  replies, to change who has access, and for anything on a production track.
+- Tools that take a list report on each item, and one bad item does not stop the
+  others.
+- Results over 256 KB are refused with a hint on how to narrow them down.
+- Buyer addresses are left out of orders.
+
+App signing, the data safety form, expansion files and the older in-app product
+calls are not covered.
+
+## Development
 
 ```sh
 luarocks --lua-version 5.4 --tree .rocks install busted
-scripts/test.sh      # offline: the http seam is stubbed, no account needed
-scripts/live.sh      # opt-in: read-only calls against the default profile
+scripts/test.sh
 ```
 
-## Not exposed
-
-App signing enrolment and key rotation, the third-party app store program,
-the data safety form, APK expansion files and externally hosted APKs,
-generated and system APK downloads, and the legacy in-app products and v1
-subscription cancel and defer calls. The design doc in `docs/mcp/` says why.
+The tests never touch the network. `scripts/live.sh` makes read-only calls to the
+account of your default profile.
